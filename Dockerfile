@@ -72,7 +72,7 @@ FROM cgr.dev/chainguard/wolfi-base:latest
 # Pinned (deliberate-bump) versions for the bits NOT delivered via Wolfi's repo.
 # Each download below is SHA-256 checked (devbox: commit-pinned, above).
 # CI supplies the latest stable runner and digests for published images.
-# These defaults keep direct Docker builds reproducible.
+# Direct Docker builds use these fallback pins.
 ARG RUNNER_VERSION=2.339.1
 ARG RUNNER_SHA256_X64=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
 ARG RUNNER_SHA256_ARM64=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0
