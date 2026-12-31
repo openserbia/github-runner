@@ -40,9 +40,10 @@ fixes in the next rebuild and, for fixable CRITICALs, out of band.
   their publishers' checksums; devbox is built from a commit-pinned tag with our
   patched Go; Wolfi packages come signed from Wolfi's repo.
 - **Fresh pins:** `build.yml` checks for new stable runner releases daily and
-  uses the same release for both architectures. `bump.yml` proposes Node 24 and
-  devbox updates. Dependabot covers actions, base images and Go modules with a
-  7-day cooldown.
+  uses the same release for both architectures. `bump-go.yml` keeps Devbox and
+  both Docker builders on the same Go patch and dispatches `build.yml` after a
+  successful bump. `bump.yml` proposes Node 24 and devbox updates. Dependabot
+  covers actions, base images and Go modules with a 7-day cooldown.
 - A **Trivy-gated** build that **fails on fixable CRITICAL** CVEs
   (`--ignore-unfixed`); HIGH + unfixable findings are reported, non-gating.
 - **Keyless cosign signatures** (Sigstore / GitHub OIDC), a CycloneDX **SBOM**

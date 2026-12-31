@@ -17,16 +17,19 @@
 # CVE noise, the `apt upgrade` step, AND the git-lfs recompile (Wolfi's git-lfs
 # is already built against a patched Go).
 #
-# :latest is deliberate — wolfi-base is daily-patched; pinning the base by digest
-# would freeze out those patches. Dependabot bumps the FROM via PR instead.
+# The weekly rebuild pulls fresh Wolfi packages from the rolling base image.
+
+# Keep both builders on the same patch as the Devbox Go toolchain.
+ARG GO_VERSION=1.27.5
 
 # ---- entrypoint builder ----------------------------------------------------
 # Compiles the Go registration entrypoint to a static, dependency-free binary
 # (`go test`/`go vet` run here too, so a failure fails the image build).
 # Cache mounts keep the module and build caches across builds without baking
 # them into a layer (GOPATH is /go in the golang image, HOME is /root).
-FROM golang:1.27.4 AS entrypoint-build
+FROM golang:${GO_VERSION} AS entrypoint-build
 WORKDIR /src
+ENV GOTOOLCHAIN=local
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
@@ -40,28 +43,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     -o /runner-entrypoint ./cmd/runner-entrypoint
 
 # ---- devbox builder --------------------------------------------------------
-# devbox from source with the patched Go above. Its release binaries lag Go
-# security fixes (0.18.4 ships Go 1.26.1, with a stack of stdlib HIGHs), and
-# get.jetify.com installs only a launcher that downloads that binary, unverified,
-# on first use: in an ephemeral container, on every job. The clone is checked
-# against the tag's commit; devbox's go.sum (via the checksum DB) verifies deps.
+# Build devbox from its pinned source with the same patched Go as the entrypoint.
+# The clone is checked against the tag's commit, and devbox's go.sum verifies deps.
 # Telemetry/Sentry keys from upstream's goreleaser config are deliberately unset.
-FROM golang:1.27.4 AS devbox-build
-ARG DEVBOX_VERSION=0.18.4
-ARG DEVBOX_COMMIT=ed729044dcdaaa379c3ac98a64efc2d68ba97c76
+FROM golang:${GO_VERSION} AS devbox-build
+ARG DEVBOX_VERSION=0.23.3
+ARG DEVBOX_COMMIT=7b9438b734469fe2d80ed0f47875cd88f70fc705
 RUN git -c advice.detachedHead=false clone -q --depth 1 --branch "${DEVBOX_VERSION}" \
       https://github.com/jetify-com/devbox /src \
  && test "$(git -C /src rev-parse HEAD)" = "${DEVBOX_COMMIT}"
-# Dependency overrides for fixes devbox's go.mod hasn't picked up yet (Trivy-
-# reported). Drop each once a DEVBOX_VERSION bump includes it.
-ARG DEVBOX_DEP_OVERRIDES="golang.org/x/text@v0.43.0"
 WORKDIR /src
-# DL3062: each override carries its @version inside the ARG.
-# hadolint ignore=DL3062
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOTOOLCHAIN=local go get ${DEVBOX_DEP_OVERRIDES} \
- && GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath \
+    GOTOOLCHAIN=local CGO_ENABLED=0 go build -mod=readonly -trimpath \
       -ldflags="-s -w -X go.jetify.com/devbox/internal/build.Version=${DEVBOX_VERSION}" \
       -o /devbox ./cmd/devbox
 
@@ -79,7 +73,7 @@ ARG RUNNER_SHA256_ARM64=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0
 LABEL org.opencontainers.image.version="${RUNNER_VERSION}"
 # Node 24 that runs every JS action, replacing the runner's bundled node24 (see
 # the runner RUN below). Stays on 24: the runner has no node26 handler.
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 
 # Runtime deps, installed first with the default /bin/sh (wolfi-base has no bash):
 #  - native libs the bundled .NET runner loads (krb5/libssl3/zlib/lttng-ust/
@@ -127,10 +121,9 @@ COPY --from=devbox-build /devbox /usr/local/bin/devbox
 #    daemon, where /actions-runner does not exist, so they are unreachable here.
 #  - node24: swapped for the official NODE_VERSION build (SHA-256 checked
 #    against nodejs.org's SHASUMS256). Runner releases lag Node security
-#    releases by weeks (runner 2.338.0 shipped 24.21.0, behind security release
-#    24.22.1); bump.yml tracks the newest 24.x. The official build's npm also
-#    carries current deps (e.g. a patched tar), so neither waits for GitHub to
-#    republish the runner.
+#    releases by weeks, so bump.yml tracks the newest 24.x. The official build's
+#    npm also carries current deps, so neither waits for GitHub to republish the
+#    runner.
 #  - node24/include + docs: C headers for native addons, never used at runtime.
 #  - node24 is linked onto PATH as node/npm/npx for ad-hoc `run:` steps.
 RUN case "$(uname -m)" in \

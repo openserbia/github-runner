@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Moves the pinned Go to the newest patch release openserbia/go-flake
 # mirrors, once a day, after go-flake's 06:00 UTC refresh. The reusable
-# workflow regenerates the devbox locks, runs the tests and pushes to main.
-# A failure opens an issue labelled go-bump.
+# workflow regenerates the Devbox lock, runs the checks below and pushes to main.
 name: Bump Go
 
 on:
@@ -21,3 +20,10 @@ jobs:
       issues: write
       actions: write
     uses: openserbia/go-flake/.github/workflows/bump-go.yml@7bbf80a7b260dee452335fa5bf16ea28d708b93a # main
+    with:
+      test-command: |
+        bash .github/scripts/sync-go-image.sh --write
+        devbox run -- task test:go lint:go
+        # The reusable workflow also stages the Devbox files before committing.
+        git add -- Dockerfile
+      deploy-workflow: build.yml

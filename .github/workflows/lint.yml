@@ -36,6 +36,9 @@ jobs:
       - name: ShellCheck
         run: shellcheck .github/scripts/*.sh test/*.sh
 
+      - name: Check Docker and Devbox Go pins agree
+        run: bash .github/scripts/sync-go-image.sh --check
+
       - name: hadolint
         # Pinned hadolint release binary (SHA-256 = the release asset's digest),
         # run directly against the Dockerfile.

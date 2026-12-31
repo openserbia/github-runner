@@ -28,7 +28,7 @@ fi
 # FORCE_JAVASCRIPT_ACTIONS_TO_NODE24 sends node20 actions to it.
 echo "node...";                run 'node --version && npm --version && test ! -e /actions-runner/externals/node20'
 # Floors, not exact pins, so a NODE_VERSION bump needs no edit here: Node 24 at
-# or past the 24.22.1 security release, and npm's bundled tar at or past 7.5.22
+# or past the 24.24.0 security release, and npm's bundled tar at or past 7.5.22
 # (CVE-2026-59873). Raise them when a newer fix must not regress.
 echo "node24 + npm tar at or past their security floors..."
 # shellcheck disable=SC2016  # $path must expand in the CONTAINER's shell, not
@@ -40,14 +40,14 @@ run '
       for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
     const node = process.versions.node, tar = require(\"$path/package.json\").version;
     console.log(\"node\", node, \"tar\", tar);
-    if (!node.startsWith(\"24.\") || !ge(node, \"24.22.1\") || !ge(tar, \"7.5.22\")) process.exit(1);
+    if (!node.startsWith(\"24.\") || !ge(node, \"24.24.0\") || !ge(tar, \"7.5.22\")) process.exit(1);
     if (typeof require(\"$path\").x !== \"function\") process.exit(1);
   "
 '
 echo "libssl.so.3 for .NET..."; run 'test -e /usr/lib/libssl.so.3'
 echo "docker buildx plugin...";  run 'docker buildx version'    # workflows build images via BuildKit
 echo "gh CLI...";                run 'gh --version'
-# The pinned release binary, not get.jetify.com's download-on-first-use launcher.
+# The source-built Devbox binary reports its pinned release version.
 echo "devbox...";              run 'devbox version'
 # actions/cache shells out to `tar --posix` + zstd; busybox tar breaks it.
 echo "GNU tar (not busybox)...";  run 'tar --version | head -1 | grep -q "GNU tar" && tar --version | head -1'

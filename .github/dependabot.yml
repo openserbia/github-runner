@@ -30,6 +30,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "golang" # bump-go.yml updates both builders with Devbox
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7

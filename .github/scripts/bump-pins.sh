@@ -45,7 +45,7 @@ if [[ $new != "$cur" ]]; then
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "cannot resolve devbox $new to a commit" >&2; exit 1; }
   set_arg DEVBOX_VERSION "$new"
   set_arg DEVBOX_COMMIT "$commit"
-  note "devbox $cur → $new; review DEVBOX_DEP_OVERRIDES, which may now be redundant ([notes](https://github.com/jetify-com/devbox/releases/tag/$new))"
+  note "devbox $cur → $new ([notes](https://github.com/jetify-com/devbox/releases/tag/$new))"
 fi
 
 printf '%s' "$summary"
