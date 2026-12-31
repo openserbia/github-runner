@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 OpenSerbia
 # SPDX-License-Identifier: MIT
-# Ship NOTHING into the build context except what the Dockerfile COPYs: the Go
-# entrypoint sources (go.mod, go.sum, cmd/, internal/). Deps are fetched in the
-# builder via `go mod download` (module mode), so vendor/ is intentionally NOT
+# Allow only the Go entrypoint sources and the npm tar patch in the build context.
+# Deps are fetched by the builder via `go mod download`, so vendor/ is intentionally NOT
 # shipped. Deny-all then re-allow keeps the context tiny and makes it impossible
 # for a stray `COPY .`/`ADD` to bake .git, secrets, SBOMs, or IDE state into a layer.
 *
@@ -10,3 +9,6 @@
 !go.sum
 !cmd
 !internal
+!patches
+patches/*
+!patches/npm-tar-8.patch

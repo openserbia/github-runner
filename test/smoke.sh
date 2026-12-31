@@ -27,9 +27,7 @@ fi
 # build the Dockerfile swaps in). It runs every JS action: node20 is pruned, and
 # FORCE_JAVASCRIPT_ACTIONS_TO_NODE24 sends node20 actions to it.
 echo "node...";                run 'node --version && npm --version && test ! -e /actions-runner/externals/node20'
-# Floors, not exact pins, so a NODE_VERSION bump needs no edit here: Node 24 at
-# or past the 24.24.0 security release, and npm's bundled tar at or past 7.5.22
-# (CVE-2026-59873). Raise them when a newer fix must not regress.
+# Keep the Node 24 security floor and require the patched tar release used by npm.
 echo "node24 + npm tar at or past their security floors..."
 # shellcheck disable=SC2016  # $path must expand in the CONTAINER's shell, not
 # here — run() forwards "$1" verbatim to `bash -c` inside the image.
@@ -40,9 +38,29 @@ run '
       for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
     const node = process.versions.node, tar = require(\"$path/package.json\").version;
     console.log(\"node\", node, \"tar\", tar);
-    if (!node.startsWith(\"24.\") || !ge(node, \"24.24.0\") || !ge(tar, \"7.5.22\")) process.exit(1);
+    if (!node.startsWith(\"24.\") || !ge(node, \"24.24.0\") || !ge(tar, \"8.2.3\")) process.exit(1);
     if (typeof require(\"$path\").x !== \"function\") process.exit(1);
   "
+'
+echo "npm packs, compares, installs and runs a local package..."
+# shellcheck disable=SC2016  # Expand the fixture commands inside the container.
+run '
+  set -euo pipefail
+  export npm_config_offline=true npm_config_audit=false npm_config_fund=false
+  npm ls --global --all >/dev/null
+  cd "$(mktemp -d)"
+  mkdir source consumer
+  printf "%s\n" "{\"name\":\"runner-npm-smoke\",\"version\":\"1.0.0\",\"bin\":\"smoke.js\"}" > source/package.json
+  printf "%s\n" "#!/usr/bin/env node" "console.log(\"npm tar works\")" > source/smoke.js
+  npm pack ./source --json | jq -e '\''.[0].files | any(.path == "smoke.js" and .mode == 493)'\'' >/dev/null
+  cp -r source revised
+  printf "// revised\n" >> revised/smoke.js
+  npm diff --diff="file:$PWD/source" --diff="file:$PWD/revised" --diff-name-only | grep -Fx smoke.js
+  cd consumer
+  printf "%s\n" "{\"name\":\"runner-npm-consumer\",\"version\":\"1.0.0\",\"private\":true}" > package.json
+  npm install --ignore-scripts --package-lock-only ../runner-npm-smoke-1.0.0.tgz
+  npm ci --ignore-scripts
+  test "$(npx --yes runner-npm-smoke)" = "npm tar works"
 '
 echo "libssl.so.3 for .NET..."; run 'test -e /usr/lib/libssl.so.3'
 echo "docker buildx plugin...";  run 'docker buildx version'    # workflows build images via BuildKit

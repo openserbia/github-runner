@@ -74,6 +74,10 @@ LABEL org.opencontainers.image.version="${RUNNER_VERSION}"
 # Node 24 that runs every JS action, replacing the runner's bundled node24 (see
 # the runner RUN below). Stays on 24: the runner has no node26 handler.
 ARG NODE_VERSION=24.24.0
+# The Node 24 archive still ships npm with tar 7. The bundled tar 8 port can
+# be removed once the official Node distribution ships a patched npm bundle.
+ARG NPM_TAR_VERSION=8.2.3
+ARG NPM_TAR_SHA256=6daf1985a393659648aa9a3a7d845fb5157f88cb511437a943008ccecae65ea8
 
 # Runtime deps, installed first with the default /bin/sh (wolfi-base has no bash):
 #  - native libs the bundled .NET runner loads (krb5/libssl3/zlib/lttng-ust/
@@ -121,12 +125,13 @@ COPY --from=devbox-build /devbox /usr/local/bin/devbox
 #    daemon, where /actions-runner does not exist, so they are unreachable here.
 #  - node24: swapped for the official NODE_VERSION build (SHA-256 checked
 #    against nodejs.org's SHASUMS256). Runner releases lag Node security
-#    releases by weeks, so bump.yml tracks the newest 24.x. The official build's
-#    npm also carries current deps, so neither waits for GitHub to republish the
-#    runner.
+#    releases by weeks, so bump.yml tracks the newest 24.x. Patch npm's tar and
+#    migrate its archive callers in the same layer, so only the patched copy
+#    ships in the image.
 #  - node24/include + docs: C headers for native addons, never used at runtime.
 #  - node24 is linked onto PATH as node/npm/npx for ad-hoc `run:` steps.
-RUN case "$(uname -m)" in \
+RUN --mount=type=bind,source=patches/npm-tar-8.patch,target=/tmp/npm-tar-8.patch \
+    case "$(uname -m)" in \
       x86_64) rarch=x64 rsum="${RUNNER_SHA256_X64}" ;; \
       aarch64) rarch=arm64 rsum="${RUNNER_SHA256_ARM64}" ;; \
       *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
@@ -149,6 +154,22 @@ RUN case "$(uname -m)" in \
  && mkdir /actions-runner/externals/node24 \
  && tar -C /actions-runner/externals/node24 --strip-components=1 --wildcards \
       -xJf "${node_tar}" "${node_tar%.tar.xz}/*" \
+ && npm_dir=/actions-runner/externals/node24/lib/node_modules/npm \
+ && if ! /actions-runner/externals/node24/bin/node -e '\
+      const [npm, min] = process.argv.slice(1); \
+      const requireFromNpm = require("node:module").createRequire(npm + "/package.json"); \
+      process.exitCode = requireFromNpm("semver").gte(requireFromNpm("tar/package.json").version, min) ? 0 : 1; \
+    ' "$npm_dir" "$NPM_TAR_VERSION"; then \
+      git -C "$npm_dir" apply --whitespace=error /tmp/npm-tar-8.patch \
+      && tar_tgz="tar-${NPM_TAR_VERSION}.tgz" \
+      && curl -fsSLO "https://registry.npmjs.org/tar/-/${tar_tgz}" \
+      && echo "${NPM_TAR_SHA256}  ${tar_tgz}" | sha256sum -c - \
+      && tar_dir="$npm_dir/node_modules/tar" \
+      && rm -rf "$tar_dir" \
+      && mkdir "$tar_dir" \
+      && tar -C "$tar_dir" --strip-components=1 -xzf "$tar_tgz" \
+      && rm "$tar_tgz"; \
+    fi \
  && rm -rf "${node_tar}" \
       /actions-runner/externals/node24/include \
       /actions-runner/externals/node24/share \

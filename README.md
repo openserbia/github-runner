@@ -95,10 +95,10 @@ doesn't ship them) and the OS-package surface is minimal + daily-patched, so the
 gate is meaningful out of the box. The scan still uses **`--ignore-unfixed`**
 (report only actionable findings) and **fails the build on a fixable CRITICAL**.
 
-What remains is the `actions/runner` agent's own **bundled .NET** runtime and
-libs, and npm's bundled deps inside the pinned Node build, which only clear when
-upstream ships a newer agent or Node release. `build.yml` follows the stable
-agent release and `bump.yml` proposes Node updates for review.
+`build.yml` follows the stable agent release for fixes to the runner's bundled
+**.NET** runtime and libraries. `bump.yml` proposes Node 24 updates for review.
+The image replaces npm's bundled `tar` with a checksum-pinned release and adapts
+npm's package operations to the new archive API.
 A [`.trivyignore`](.trivyignore) holds any CVE whose Trivy-listed "fix"
 isn't actually shipped by the Wolfi repo, each with a documented reason
 (currently none).
