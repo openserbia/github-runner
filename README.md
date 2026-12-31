@@ -69,9 +69,12 @@ act on (the kernel-header class simply doesn't exist on Wolfi).
 
 ## Architecture
 
-- **Multi-arch, one source.** One `Dockerfile`, built natively per arch on
-  self-hosted runners, stitched into a single `:latest` manifest list. One place
-  to bump; one Trivy row for the whole fleet.
+- **Multi-arch, one source.** GitHub-hosted runners build the same release natively
+  for amd64 and arm64 and publish a single signed `:latest` manifest.
+- **Daily runner refresh.** The build checks for the latest stable Actions runner
+  and verifies both tarballs against GitHub's release digests. It publishes a
+  new image when the runner version changes and both architectures pass
+  scanning and smoke tests.
 - **Weekly scheduled rebuild** pulls a fresh, daily-patched `wolfi-base` and the
   latest `apk` packages on a cadence, not by accident. (No `apt upgrade` step and
   no git-lfs recompile — Wolfi ships current packages, and its `git-lfs` is
@@ -94,8 +97,9 @@ gate is meaningful out of the box. The scan still uses **`--ignore-unfixed`**
 
 What remains is the `actions/runner` agent's own **bundled .NET** runtime and
 libs, and npm's bundled deps inside the pinned Node build, which only clear when
-upstream ships a newer agent / Node release (`bump.yml` picks those up within a
-day). A [`.trivyignore`](.trivyignore) holds any CVE whose Trivy-listed "fix"
+upstream ships a newer agent or Node release. `build.yml` follows the stable
+agent release and `bump.yml` proposes Node updates for review.
+A [`.trivyignore`](.trivyignore) holds any CVE whose Trivy-listed "fix"
 isn't actually shipped by the Wolfi repo, each with a documented reason
 (currently none).
 

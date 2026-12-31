@@ -4,15 +4,15 @@ name: build
 
 on:
   schedule:
-    - cron: "23 5 * * 1"   # weekly, Monday 05:23 UTC — ALWAYS rebuilds (see note)
+    - cron: "23 5 * * 1"     # weekly base and OS package refresh
+    - cron: "23 5 * * 0,2-6" # daily runner release check
   workflow_dispatch:
   push:
     branches: [main]
     # paths-ignore is scoped to `push` ONLY. GitHub never applies path filters to
     # `schedule`/`workflow_dispatch`, so the weekly cron (which pulls a fresh
-    # wolfi-base + apk upgrade — the patch-delivery channel) and manual runs
-    # ALWAYS build. Everything below is doc/meta that cannot change the produced
-    # image or its scan/smoke gates, so a doc-only commit skips the matrix.
+    # wolfi-base + apk upgrade) and manual runs always build. The paths below
+    # cannot change the image or its scan/smoke gates.
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -58,7 +58,46 @@ env:
 #                There is no dated tag — pin an immutable build by its @sha256
 #                digest (cosign-signed, `gh attestation verify`-able).
 jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.runner.outputs.version }}
+      sha_x64: ${{ steps.runner.outputs.sha_x64 }}
+      sha_arm64: ${{ steps.runner.outputs.sha_arm64 }}
+      build: ${{ steps.refresh.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve latest stable Actions runner
+        id: runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/runner-release.sh >> "$GITHUB_OUTPUT"
+
+      - name: Check published version on daily refresh
+        id: refresh
+        env:
+          RUNNER_VERSION: ${{ steps.runner.outputs.version }}
+          TRIGGER_SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [[ "$TRIGGER_SCHEDULE" == "23 5 * * 0,2-6" ]]; then
+            if images=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{json .Image}}') &&
+              jq -e --arg version "$RUNNER_VERSION" '
+                all(.["linux/amd64", "linux/arm64"]; .config.Labels["org.opencontainers.image.version"] == $version)
+              ' <<<"$images" >/dev/null; then
+              echo "Runner $RUNNER_VERSION is already published for both architectures."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
+    if: needs.release.outputs.build == 'true'
     permissions:
       contents: read       # checkout
       packages: write      # push per-arch tag to GHCR
@@ -77,6 +116,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       ARCH: ${{ matrix.arch }}
+      RUNNER_VERSION: ${{ needs.release.outputs.version }}
+      RUNNER_SHA256_X64: ${{ needs.release.outputs.sha_x64 }}
+      RUNNER_SHA256_ARM64: ${{ needs.release.outputs.sha_arm64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,7 +136,12 @@ jobs:
       # The -<arch> tag is just the handoff to the manifest job. --pull always
       # refreshes the base (the weekly patch channel).
       - name: Build
-        run: docker build --pull -t "$IMAGE:latest-$ARCH" .
+        run: |
+          docker build --pull \
+            --build-arg RUNNER_VERSION \
+            --build-arg RUNNER_SHA256_X64 \
+            --build-arg RUNNER_SHA256_ARM64 \
+            -t "$IMAGE:latest-$ARCH" .
 
       - name: Scan (CRITICAL gate) + SBOM + smoke
         run: devbox run -- task scan sbom smoke REF="$IMAGE:latest-$ARCH"

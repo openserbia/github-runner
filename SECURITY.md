@@ -39,9 +39,10 @@ fixes in the next rebuild and, for fixable CRITICALs, out of band.
 - **Verified inputs:** the runner archive and Node are SHA-256 checked against
   their publishers' checksums; devbox is built from a commit-pinned tag with our
   patched Go; Wolfi packages come signed from Wolfi's repo.
-- **Fresh pins:** `bump.yml` opens a PR whenever the runner, Node 24 or devbox
-  moves (GitHub refuses jobs on runners ~30 days behind, and auto-update is off),
-  and Dependabot covers actions, base images and Go modules with a 7-day cooldown.
+- **Fresh pins:** `build.yml` checks for new stable runner releases daily and
+  uses the same release for both architectures. `bump.yml` proposes Node 24 and
+  devbox updates. Dependabot covers actions, base images and Go modules with a
+  7-day cooldown.
 - A **Trivy-gated** build that **fails on fixable CRITICAL** CVEs
   (`--ignore-unfixed`); HIGH + unfixable findings are reported, non-gating.
 - **Keyless cosign signatures** (Sigstore / GitHub OIDC), a CycloneDX **SBOM**
@@ -56,8 +57,9 @@ fixes in the next rebuild and, for fixable CRITICALs, out of band.
 **You cannot expect:**
 
 - Remediation of the `actions/runner` agent's **bundled .NET** runtime and libs —
-  they clear only when GitHub ships a newer agent (`bump.yml` picks it up the
-  day it does). Likewise npm's own bundled deps inside the pinned Node build.
+  they clear when GitHub ships a fix in a newer agent release. The daily build
+  picks up that release. Updating the pinned Node build refreshes its bundled
+  npm dependencies.
 - A fix for CVEs whose Trivy-listed "fixed" version isn't actually shipped by the
   Wolfi repo — these are held in [`.trivyignore`](.trivyignore) with a reason and
   revisited when Wolfi rebuilds.

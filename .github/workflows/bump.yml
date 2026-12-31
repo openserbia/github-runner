@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: MIT
 name: bump
 
-# Keeps the Dockerfile ARG pins Dependabot can't parse (actions/runner, Node 24,
-# devbox) current, with their digests, via a PR. Running often is a hard need,
-# not a nicety: GitHub stops sending jobs to a runner more than ~30 days behind the
-# latest release when auto-update is off, which it is for this image.
+# Proposes Node 24 and devbox pin bumps for review. build.yml handles the
+# actions/runner release independently of these PRs.
 on:
   schedule:
     - cron: "41 4 * * *"   # daily 04:41 UTC; no-op unless something moved
@@ -61,7 +59,7 @@ jobs:
           if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -qx OPEN; then
             gh pr edit "$BRANCH" --body "$body"
           else
-            gh pr create --base main --head "$BRANCH" --title "build: bump Dockerfile pins" --body "$body" --label dependencies
+            gh pr create --base main --head "$BRANCH" --title "build: bump Dockerfile pins" --body "$body"
           fi
           # workflow_dispatch is the one trigger GITHUB_TOKEN may fire. build.yml
           # only publishes from main, so on this branch it is a pure check.

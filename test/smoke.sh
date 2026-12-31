@@ -16,7 +16,12 @@ IMAGE="${1:?usage: smoke.sh <image-ref>}"
 run() { docker run --rm --memory 1g --entrypoint bash "$IMAGE" -c "$1"; }
 
 echo "runner binary..."
-run './bin/Runner.Listener --version'
+runner_version=$(run './bin/Runner.Listener --version')
+echo "  $runner_version"
+if [[ -n ${RUNNER_VERSION:-} && "$runner_version" != "$RUNNER_VERSION" ]]; then
+  echo "FAIL: expected runner $RUNNER_VERSION, got $runner_version" >&2
+  exit 1
+fi
 
 # node/npm/npx on PATH are links to the runner's node24 (the official Node
 # build the Dockerfile swaps in). It runs every JS action: node20 is pruned, and

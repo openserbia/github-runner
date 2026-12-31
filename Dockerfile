@@ -70,12 +70,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM cgr.dev/chainguard/wolfi-base:latest
 
 # Pinned (deliberate-bump) versions for the bits NOT delivered via Wolfi's repo.
-# Each download below is SHA-256 checked (devbox: commit-pinned, above). .github/workflows/bump.yml keeps these
-# ARGs (versions + digests) current; bump them together by hand otherwise.
-ARG RUNNER_VERSION=2.338.0
-# From the release notes' "SHA-256 Checksums" block.
-ARG RUNNER_SHA256_X64=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32
-ARG RUNNER_SHA256_ARM64=628b4a7258487b80c1d3c221095a7ded349f5ae0175fd3dfab708d07428f041b
+# Each download below is SHA-256 checked (devbox: commit-pinned, above).
+# CI supplies the latest stable runner and digests for published images.
+# These defaults keep direct Docker builds reproducible.
+ARG RUNNER_VERSION=2.339.1
+ARG RUNNER_SHA256_X64=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
+ARG RUNNER_SHA256_ARM64=e281e58381a03c67a5f4387b0323ac57c879e24872a46e14570b1ef0690f49d0
+LABEL org.opencontainers.image.version="${RUNNER_VERSION}"
 # Node 24 that runs every JS action, replacing the runner's bundled node24 (see
 # the runner RUN below). Stays on 24: the runner has no node26 handler.
 ARG NODE_VERSION=24.22.1
@@ -153,7 +154,8 @@ RUN case "$(uname -m)" in \
  && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" \
     | grep " ${node_tar}\$" | sha256sum -c - \
  && mkdir /actions-runner/externals/node24 \
- && tar -C /actions-runner/externals/node24 --strip-components=1 -xJf "${node_tar}" \
+ && tar -C /actions-runner/externals/node24 --strip-components=1 --wildcards \
+      -xJf "${node_tar}" "${node_tar%.tar.xz}/*" \
  && rm -rf "${node_tar}" \
       /actions-runner/externals/node24/include \
       /actions-runner/externals/node24/share \

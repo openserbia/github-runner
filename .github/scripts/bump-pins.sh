@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 # Bump the Dockerfile ARG pins that Dependabot can't parse to their latest
 # upstream releases, digests included:
-#   RUNNER_VERSION + RUNNER_SHA256_{X64,ARM64}  actions/runner (release notes)
 #   NODE_VERSION                                newest Node 24.x (the runner has
 #                                               no newer JS-action handler)
 #   DEVBOX_VERSION + DEVBOX_COMMIT              jetify-com/devbox (tag -> commit)
@@ -24,21 +23,6 @@ set_arg() {
 }
 
 note() { summary+="- $1"$'\n'; }
-
-# --- actions/runner -----------------------------------------------------------
-cur=$(arg RUNNER_VERSION)
-tag=$(gh release view -R actions/runner --json tagName -q .tagName)
-new=${tag#v}
-if [[ $new != "$cur" ]]; then
-  body=$(gh release view -R actions/runner "$tag" --json body -q .body)
-  sha() { grep -oE "<!-- BEGIN SHA linux-$1 -->[0-9a-f]{64}" <<<"$body" | grep -oE '[0-9a-f]{64}$'; }
-  x64=$(sha x64) arm64=$(sha arm64)
-  [[ -n $x64 && -n $arm64 ]] || { echo "no linux SHA-256 in runner $tag notes" >&2; exit 1; }
-  set_arg RUNNER_VERSION "$new"
-  set_arg RUNNER_SHA256_X64 "$x64"
-  set_arg RUNNER_SHA256_ARM64 "$arm64"
-  note "actions/runner $cur → $new ([notes](https://github.com/actions/runner/releases/tag/$tag))"
-fi
 
 # --- Node 24 ------------------------------------------------------------------
 cur=$(arg NODE_VERSION)

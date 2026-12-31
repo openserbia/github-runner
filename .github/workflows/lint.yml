@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: ShellCheck
-        run: shellcheck test/*.sh
+        run: shellcheck .github/scripts/*.sh test/*.sh
 
       - name: hadolint
         # Pinned hadolint release binary (SHA-256 = the release asset's digest),

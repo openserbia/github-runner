@@ -8,7 +8,7 @@ version: 2
 # npm worms) is usually caught and yanked first. Security updates skip the wait.
 #
 # Not covered here (Dependabot can't parse them): the Dockerfile ARGs
-# (RUNNER_VERSION, NODE_VERSION, DEVBOX_*), handled by .github/workflows/bump.yml.
+# (NODE_VERSION, DEVBOX_*), handled by bump.yml. build.yml resolves the runner.
 updates:
   # GitHub Actions used by the workflows (.github/workflows/*).
   # Keeps the SHA-pins current; PRs land with the "ci" commit prefix.
